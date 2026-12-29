@@ -1,8 +1,7 @@
-const DEFAULT_FLOW_URL = "https://default65afa47b9e4e4ad28cfe30d4118f06.2e.environment.api.powerplatform.com:443/powerautomate/automations/direct/cu/27/workflows/7275738c6cd249f9b5ef74764c13738e/triggers/manual/paths/invoke?api-version=1&sp=%2Ftriggers%2Fmanual%2Frun&sv=1.0&sig=7DRW9AOkRKLGRKdw0zv65SIDATeG8QlE-g8KsqO1E4s";
 const MAX_FILE_SIZE = 20 * 1024 * 1024;
 const REQUEST_TIMEOUT_MS = 120000;
 const ACCEPTED_EXTENSIONS = new Set([
-  "pdf", "doc", "docx", "xls", "xlsx", "xlsm", "ppt", "pptx",
+  "pdf", "docx", "xlsx", "pptx",
   "txt", "csv", "png", "jpg", "jpeg", "webp",
 ]);
 let busy = false;
@@ -59,7 +58,7 @@ function render(section) {
       </div>
       <div class="pump-document-actions">
         <button class="button button-small" type="button" data-upload-action="choose-file" ${busy ? "disabled" : ""}>Seleccionar archivo</button>
-        <input id="pumpDocumentFile" type="file" accept=".pdf,.doc,.docx,.xls,.xlsx,.xlsm,.ppt,.pptx,.txt,.csv,.png,.jpg,.jpeg,.webp" hidden />
+        <input id="pumpDocumentFile" type="file" accept=".pdf,.docx,.xlsx,.pptx,.txt,.csv,.png,.jpg,.jpeg,.webp" hidden />
       </div>
     </div>
     <p class="pump-documents-message ${messageIsError ? "error" : ""}" aria-live="polite">${escapeHtml(message)}</p>
@@ -92,11 +91,7 @@ async function uploadDocument(event, section) {
   render(section);
 
   try {
-    await requestFlow({
-      nombreArchivo: sanitizeFileName(file.name),
-      contenidoBase64: await fileToBase64(file),
-      tipoMime: file.type || "application/octet-stream",
-    });
+    await uploadToServer(file);
     message = `${file.name} se ha guardado correctamente en SharePoint.`;
     messageIsError = false;
   } catch (error) {
@@ -108,34 +103,17 @@ async function uploadDocument(event, section) {
   }
 }
 
-async function requestFlow(payload) {
+async function uploadToServer(file) {
   const controller = new AbortController();
   const timeout = window.setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
 
   try {
-    const response = await fetch(DEFAULT_FLOW_URL, {
+    const response = await window.MASOL_BOMBAS.pedir(`/documento?nombre=${encodeURIComponent(sanitizeFileName(file.name))}`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-      credentials: "omit",
+      body: file.slice(0, file.size, "application/octet-stream"),
       signal: controller.signal,
     });
-    const text = await response.text();
-    let data = {};
-    if (text.trim()) {
-      try {
-        data = JSON.parse(text);
-      } catch {
-        data = { mensaje: text.slice(0, 300) };
-      }
-    }
-    if (response.status === 401) {
-      throw new Error("El flujo no autoriza la subida. Revisa en Power Automate quién puede desencadenarlo.");
-    }
-    if (!response.ok || data?.ok === false) {
-      throw new Error(data?.error || data?.mensaje || data?.message || `Power Automate devolvió el código ${response.status}.`);
-    }
-    return data;
+    if (!response.ok) throw new Error(await window.MASOL_BOMBAS.motivo(response));
   } catch (error) {
     if (error.name === "AbortError") throw new Error("La subida ha superado el tiempo de espera.");
     throw error;
@@ -146,7 +124,7 @@ async function requestFlow(payload) {
 
 function validateFile(file) {
   const extension = fileExtension(file.name);
-  if (!ACCEPTED_EXTENSIONS.has(extension)) return "Tipo de archivo no admitido.";
+  if (!ACCEPTED_EXTENSIONS.has(extension)) return "Tipo de archivo no admitido. Usa PDF, Word, Excel o PowerPoint actuales (.docx, .xlsx, .pptx), texto o imagen.";
   if (file.size <= 0) return "El archivo está vacío.";
   if (file.size > MAX_FILE_SIZE) return "El archivo supera el límite de 20 MB.";
   return "";
@@ -161,15 +139,6 @@ function sanitizeFileName(value) {
 
 function fileExtension(value) {
   return String(value || "").toLowerCase().match(/\.([a-z0-9]+)$/)?.[1] || "";
-}
-
-function fileToBase64(file) {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.addEventListener("load", () => resolve(String(reader.result || "").split(",").at(-1) || ""), { once: true });
-    reader.addEventListener("error", () => reject(new Error("No se pudo leer el archivo.")), { once: true });
-    reader.readAsDataURL(file);
-  });
 }
 
 function escapeHtml(value) {

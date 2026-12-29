@@ -1,14 +1,8 @@
-const FLOW_URL_KEY = "gestor-bombas-predictive-chat-flow-url";
-const FLOW_URL_VERSION_KEY = "gestor-bombas-predictive-chat-flow-url-version";
-const DEFAULT_FLOW_URL_VERSION = "20260831-direct-v1";
-const DEFAULT_FLOW_URL = "https://default65afa47b9e4e4ad28cfe30d4118f06.2e.environment.api.powerplatform.com:443/powerautomate/automations/direct/cu/04/workflows/82811405b023405ab7117b2c2fd4cdaf/triggers/manual/paths/invoke?api-version=1&sp=%2Ftriggers%2Fmanual%2Frun&sv=1.0&sig=FCT3tZK8_imXTMQ7efUf17h_P-IquCoewEJjZuYgeco";
 const CHAT_HISTORY_KEY = "gestor-bombas-predictive-chat-history";
 const CONVERSATION_ID_KEY = "gestor-bombas-predictive-chat-conversation-id";
 const CHAT_GEOMETRY_KEY = "gestor-bombas-predictive-chat-geometry";
 const MAX_HISTORY_MESSAGES = 10;
-const DIRECT_REQUEST_TIMEOUT_MS = 125000;
-const ASYNC_MAX_WAIT_MS = 5 * 60 * 1000;
-const DEFAULT_POLL_DELAY_MS = 3000;
+const DIRECT_REQUEST_TIMEOUT_MS = 260000;
 
 let mounted = false;
 let getContext = () => ({});
@@ -36,17 +30,6 @@ export function mountPredictiveChat(options = {}) {
           <button type="button" data-chat-action="close" aria-label="Cerrar asistente">×</button>
         </div>
       </header>
-      <form class="predictive-chat-config" id="predictiveChatConfig" hidden>
-        <label>
-          URL del flujo Power Automate
-          <input type="url" name="flowUrl" placeholder="https://..." autocomplete="off" />
-        </label>
-        <span>Introduce solo la URL del flujo. La clave de OpenAI permanece en Power Automate.</span>
-        <div>
-          <button type="button" data-chat-action="cancel-config">Cancelar</button>
-          <button type="submit">Guardar</button>
-        </div>
-      </form>
       <div class="predictive-chat-messages" id="predictiveChatMessages" aria-live="polite" aria-label="Historial de conversación" tabindex="0"></div>
       <form class="predictive-chat-form" id="predictiveChatForm">
         <textarea name="question" rows="2" maxlength="1200" placeholder="Pregunta sobre bombas y tendencias" required></textarea>
@@ -59,10 +42,8 @@ export function mountPredictiveChat(options = {}) {
   const panel = root.querySelector(".predictive-chat-panel");
   root.querySelector(".predictive-chat-launcher")?.addEventListener("click", togglePanel);
   root.querySelector("[data-chat-action='close']")?.addEventListener("click", closePanel);
-  root.querySelector("[data-chat-action='cancel-config']")?.addEventListener("click", closeConfiguration);
   root.querySelector("[data-chat-action='scroll-up']")?.addEventListener("click", () => scrollMessages(-1));
   root.querySelector("[data-chat-action='scroll-down']")?.addEventListener("click", () => scrollMessages(1));
-  root.querySelector("#predictiveChatConfig")?.addEventListener("submit", saveConfiguration);
   root.querySelector("#predictiveChatForm")?.addEventListener("submit", sendQuestion);
   panel?.querySelector(".predictive-chat-header")?.addEventListener("pointerdown", startPanelDrag);
   if (panel && "ResizeObserver" in window) {
@@ -237,32 +218,6 @@ function clamp(value, minimum, maximum) {
   return Math.min(maximum, Math.max(minimum, value));
 }
 
-function openConfiguration() {
-  const form = document.querySelector("#predictiveChatConfig");
-  if (!form) return;
-  form.hidden = false;
-  form.elements.flowUrl.value = loadFlowUrl();
-  form.elements.flowUrl.focus();
-}
-
-function closeConfiguration() {
-  const form = document.querySelector("#predictiveChatConfig");
-  if (form) form.hidden = true;
-}
-
-function saveConfiguration(event) {
-  event.preventDefault();
-  const url = String(new FormData(event.currentTarget).get("flowUrl") || "").trim();
-  if (!isSecureUrl(url)) {
-    appendMessage("assistant", "La URL del flujo debe comenzar por https://");
-    return;
-  }
-  localStorage.setItem(FLOW_URL_KEY, url);
-  sessionStorage.removeItem(CONVERSATION_ID_KEY);
-  closeConfiguration();
-  appendMessage("assistant", "Conexión del asistente actualizada. Se iniciará una conversación nueva.");
-}
-
 async function sendQuestion(event) {
   event.preventDefault();
   if (busy) return;
@@ -270,12 +225,6 @@ async function sendQuestion(event) {
   const form = event.currentTarget;
   const question = String(new FormData(form).get("question") || "").trim();
   if (!question) return;
-  const flowUrl = loadFlowUrl();
-  if (!isSecureUrl(flowUrl)) {
-    openConfiguration();
-    appendMessage("assistant", "Configura primero la URL HTTPS del flujo Power Automate.");
-    return;
-  }
 
   appendMessage("user", question);
   form.reset();
@@ -288,9 +237,8 @@ async function sendQuestion(event) {
       .slice(-MAX_HISTORY_MESSAGES - 1, -1)
       .map((item) => ({ role: item.role, content: item.content.slice(0, 2000) }));
     const conversationId = loadConversationId();
-    const response = await fetchWithTimeout(flowUrl, {
+    const response = await fetchWithTimeout("/consulta", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         mensaje: question,
         bomba: getPumpCode(context),
@@ -300,8 +248,6 @@ async function sendQuestion(event) {
         contexto: context,
         usuario: "gestor-bombas",
       }),
-      credentials: "omit",
-      referrerPolicy: "no-referrer",
     }, DIRECT_REQUEST_TIMEOUT_MS);
     const result = await resolveFlowResponse(response);
     const answer = extractFlowAnswer(result);
@@ -313,7 +259,7 @@ async function sendQuestion(event) {
     appendMessage("assistant", answer);
   } catch (error) {
     const message = error.name === "AbortError"
-      ? "Power Automate no devolvió una respuesta en 125 segundos. Activa la respuesta asíncrona del flujo para análisis más largos."
+      ? "El asistente ha tardado demasiado. Inténtalo de nuevo."
       : error.message;
     appendMessage("assistant", `No se pudo completar el análisis: ${message}`);
   } finally {
@@ -325,49 +271,16 @@ async function fetchWithTimeout(url, options, timeoutMs) {
   const controller = new AbortController();
   const timeout = window.setTimeout(() => controller.abort(), timeoutMs);
   try {
-    return await fetch(url, { ...options, signal: controller.signal });
+    return await window.MASOL_BOMBAS.pedir(url, { ...options, signal: controller.signal });
   } finally {
     window.clearTimeout(timeout);
   }
 }
 
 async function resolveFlowResponse(response) {
-  if (response.status === 202) return pollAsyncFlow(response);
-
   const payload = await readResponsePayload(response);
   if (!response.ok) throw new Error(flowErrorMessage(response.status, payload));
   return unwrapFlowPayload(payload);
-}
-
-async function pollAsyncFlow(initialResponse) {
-  const location = initialResponse.headers.get("Location");
-  if (!location) {
-    throw new Error("Power Automate aceptó el análisis, pero no devolvió la URL de seguimiento asíncrono.");
-  }
-
-  const deadline = Date.now() + ASYNC_MAX_WAIT_MS;
-  let delayMs = retryDelay(initialResponse);
-
-  while (Date.now() < deadline) {
-    await delay(delayMs);
-    const remainingMs = Math.max(1000, deadline - Date.now());
-    const response = await fetchWithTimeout(location, {
-      method: "GET",
-      credentials: "omit",
-      referrerPolicy: "no-referrer",
-    }, Math.min(30000, remainingMs));
-
-    if (response.status === 202) {
-      delayMs = retryDelay(response);
-      continue;
-    }
-
-    const payload = await readResponsePayload(response);
-    if (!response.ok) throw new Error(flowErrorMessage(response.status, payload));
-    return unwrapFlowPayload(payload);
-  }
-
-  throw new Error("El análisis sigue en curso después de cinco minutos. Revisa la ejecución en Power Automate.");
 }
 
 async function readResponsePayload(response) {
@@ -420,7 +333,7 @@ function flowErrorMessage(status, payload) {
     ? result
     : result?.error?.message ?? result?.message ?? result?.error?.code ?? "";
   const safeDetail = sanitizeErrorDetail(detail);
-  return safeDetail ? `Power Automate respondió con estado ${status}: ${safeDetail}` : `Power Automate respondió con estado ${status}.`;
+  return safeDetail || `El asistente no está disponible en este momento (${status}).`;
 }
 
 function sanitizeErrorDetail(value) {
@@ -429,15 +342,6 @@ function sanitizeErrorDetail(value) {
     .replace(/https?:\/\/\S+/g, "[URL OCULTA]")
     .slice(0, 600)
     .trim();
-}
-
-function retryDelay(response) {
-  const seconds = Number(response.headers.get("Retry-After"));
-  return Number.isFinite(seconds) ? Math.min(10000, Math.max(1000, seconds * 1000)) : DEFAULT_POLL_DELAY_MS;
-}
-
-function delay(ms) {
-  return new Promise((resolve) => window.setTimeout(resolve, ms));
 }
 
 function appendMessage(role, content) {
@@ -541,23 +445,3 @@ function loadMessages() {
   }
 }
 
-function loadFlowUrl() {
-  try {
-    if (localStorage.getItem(FLOW_URL_VERSION_KEY) !== DEFAULT_FLOW_URL_VERSION) {
-      localStorage.setItem(FLOW_URL_KEY, DEFAULT_FLOW_URL);
-      localStorage.setItem(FLOW_URL_VERSION_KEY, DEFAULT_FLOW_URL_VERSION);
-    }
-    const savedUrl = String(localStorage.getItem(FLOW_URL_KEY) || "").trim();
-    return isSecureUrl(savedUrl) ? savedUrl : DEFAULT_FLOW_URL;
-  } catch {
-    return DEFAULT_FLOW_URL;
-  }
-}
-
-function isSecureUrl(value) {
-  try {
-    return new URL(value).protocol === "https:";
-  } catch {
-    return false;
-  }
-}

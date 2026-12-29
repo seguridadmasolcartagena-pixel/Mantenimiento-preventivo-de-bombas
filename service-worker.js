@@ -1,11 +1,11 @@
-const CACHE_NAME = "masol-bombas-pwa-v18-force-30-70";
+const CACHE_NAME = "masol-bombas-pwa-v19-acceso";
 const APP_SHELL = [
   "./",
   "./index.html",
   "./styles.css?v=20261116-force-30-70-v1",
   "./auth.css?v=20260826-shared-login",
   "./pwa.js?v=20261113-no-maintenance-v3",
-  "./auth.js?v=20261116-force-30-70-v1",
+  "./auth.js?v=20261229-acceso-v1",
   "./manifest.webmanifest",
   "./app-icon.svg?v=20260901-corporate-pump",
   "./assets/masol-cartagena-biofuel.png"

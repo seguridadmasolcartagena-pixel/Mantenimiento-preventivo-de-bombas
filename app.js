@@ -1,5 +1,5 @@
 import { buildPredictiveContext } from "./predictive-engine.js";
-import { mountPredictiveChat } from "./predictive-chat.js?v=20260831-direct-links";
+import { mountPredictiveChat } from "./predictive-chat.js?v=20261229-acceso-v1";
 import { normalizeCfPlusAlarm, recommendedCfPlusThresholds } from "./thresholds.js?v=20260901-cfplus-alarm-13";
 
 const STORAGE_KEY = "gestor-bombas-v3";
@@ -10,9 +10,9 @@ const LOCAL_UPDATED_AT_KEY = "gestor-bombas-local-updated-at-v1";
 const SHAREPOINT_FLOW_URL_KEY = "gestor-bombas-sharepoint-flow-url";
 const SHAREPOINT_CONFIG_SAVE_URL_KEY = "gestor-bombas-config-save-flow-url";
 const SHAREPOINT_CONFIG_LOAD_URL_KEY = "gestor-bombas-config-load-flow-url";
-const DEFAULT_SHAREPOINT_FLOW_URL = "https://default65afa47b9e4e4ad28cfe30d4118f06.2e.environment.api.powerplatform.com:443/powerautomate/automations/direct/cu/15/workflows/95bc65b247164e0a804736dc195482c9/triggers/manual/paths/invoke?api-version=1&sp=%2Ftriggers%2Fmanual%2Frun&sv=1.0&sig=8PRtUuxOM1R2WhMXrnYmkGHdTiIMxO8i7exY-jREaNY";
-const DEFAULT_CONFIG_SAVE_FLOW_URL = "https://default65afa47b9e4e4ad28cfe30d4118f06.2e.environment.api.powerplatform.com:443/powerautomate/automations/direct/cu/17/workflows/700af3db16a142d5a2799fc8d21c5d41/triggers/manual/paths/invoke?api-version=1&sp=%2Ftriggers%2Fmanual%2Frun&sv=1.0&sig=lua5kSvn1VtD5lRZgHNkv6e9zpkWd6oieNrbJMx6xO8";
-const DEFAULT_CONFIG_LOAD_FLOW_URL = "https://default65afa47b9e4e4ad28cfe30d4118f06.2e.environment.api.powerplatform.com:443/powerautomate/automations/direct/cu/29/workflows/d6a6f47846c4459c82242e000ac1c256/triggers/manual/paths/invoke?api-version=1&sp=%2Ftriggers%2Fmanual%2Frun&sv=1.0&sig=3sYKAXENMKBE6W-Mw8v59t_lryukYAWg2DtW-DFYPVQ";
+const DEFAULT_SHAREPOINT_FLOW_URL = "/historico";
+const DEFAULT_CONFIG_SAVE_FLOW_URL = "/memoria";
+const DEFAULT_CONFIG_LOAD_FLOW_URL = "/memoria";
 const FILTER_STATUSES = ["Todas", "Operativa", "Aviso", "Alarma", "Mantenimiento", "Parada"];
 const MANUAL_STATUSES = ["Operativa", "Mantenimiento", "Parada"];
 const PUMP_TYPES = ["Centrífuga", "Pistón", "Engranajes", "Tornillo", "Lóbulos", "Diafragma", "Otra"];
@@ -316,24 +316,12 @@ function loadSharePointFlowUrl() {
   return DEFAULT_SHAREPOINT_FLOW_URL;
 }
 
-function saveSharePointFlowUrl(url) {
-  state.sharePointFlowUrl = url.trim();
-  localStorage.setItem(SHAREPOINT_FLOW_URL_KEY, state.sharePointFlowUrl);
-}
-
 function loadConfigSaveFlowUrl() {
   return DEFAULT_CONFIG_SAVE_FLOW_URL;
 }
 
 function loadConfigLoadFlowUrl() {
   return DEFAULT_CONFIG_LOAD_FLOW_URL;
-}
-
-function saveConfigSyncUrls(saveUrl, loadUrl) {
-  state.configSaveFlowUrl = saveUrl.trim();
-  state.configLoadFlowUrl = loadUrl.trim();
-  localStorage.setItem(SHAREPOINT_CONFIG_SAVE_URL_KEY, state.configSaveFlowUrl);
-  localStorage.setItem(SHAREPOINT_CONFIG_LOAD_URL_KEY, state.configLoadFlowUrl);
 }
 
 function selectedPump() {
@@ -1577,29 +1565,16 @@ function renderFlowConfigModal() {
       <section class="confirm-modal flow-modal" role="dialog" aria-modal="true" aria-labelledby="flowTitle">
         <button class="modal-close" type="button" id="closeFlowConfig" aria-label="Cerrar configuracion">x</button>
         <p class="eyebrow">SharePoint</p>
-        <h3 id="flowTitle">Configurar flujo de Power Automate</h3>
-        <p>Pega las URL de los disparadores HTTP. La app puede subir el Excel maestro y sincronizar automaticamente los datos compartidos.</p>
+        <h3 id="flowTitle">Datos compartidos</h3>
+        <p>La conexion con SharePoint es automatica. Aqui puedes volver a cargar los datos o importar una copia.</p>
         <form id="flowConfigForm" class="flow-form">
-          <label>
-            URL para subir Excel maestro
-            <textarea class="field" name="flowUrl" placeholder="https://prod-...logic.azure.com/...">${escapeHtml(state.sharePointFlowUrl)}</textarea>
-          </label>
-          <label>
-            URL para guardar datos compartidos
-            <textarea class="field" name="configSaveFlowUrl" placeholder="https://prod-...logic.azure.com/...">${escapeHtml(state.configSaveFlowUrl)}</textarea>
-          </label>
-          <label>
-            URL para cargar datos compartidos
-            <textarea class="field" name="configLoadFlowUrl" placeholder="https://prod-...logic.azure.com/...">${escapeHtml(state.configLoadFlowUrl)}</textarea>
-          </label>
           <div class="flow-tools">
             <input id="memoryJsonFile" type="file" accept=".json,application/json" hidden />
             <button class="button secondary" type="button" id="loadSharedNow">Cargar ahora desde SharePoint</button>
             <button class="button secondary" type="button" id="importMemoryJson">Importar memoria JSON</button>
           </div>
           <div class="modal-actions">
-            <button class="button secondary" type="button" id="cancelFlowConfig">Cancelar</button>
-            <button class="button" type="submit">Guardar conexion</button>
+            <button class="button secondary" type="button" id="cancelFlowConfig">Cerrar</button>
           </div>
         </form>
       </section>
@@ -1933,16 +1908,7 @@ function closeFlowConfig() {
 
 function saveFlowConfig(event) {
   event.preventDefault();
-  const form = new FormData(event.target);
-  saveSharePointFlowUrl(String(form.get("flowUrl") ?? ""));
-  saveConfigSyncUrls(String(form.get("configSaveFlowUrl") ?? ""), String(form.get("configLoadFlowUrl") ?? ""));
-  state.showFlowConfig = false;
-  state.importMessage =
-    state.sharePointFlowUrl || state.configSaveFlowUrl || state.configLoadFlowUrl
-      ? "Conexion de SharePoint guardada. Usa cargar ahora para traer la memoria compartida."
-      : "No hay URL de Power Automate configurada.";
-  render();
-  showToast("Configuracion de SharePoint guardada.");
+  closeFlowConfig();
 }
 
 async function importMeasurements(event) {
@@ -2473,27 +2439,15 @@ async function updateSharePointExcel() {
     throw new Error("No se pudo generar el Excel maestro porque falta la libreria XLSX.");
   }
 
-  const fileName = "Historico_Bombas_Fluke.xlsx";
   const workbook = buildHistoryWorkbook();
-  const fileBase64 = window.XLSX.write(workbook, { bookType: "xlsx", type: "base64" });
-  const fileContentDataUri = `data:application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;base64,${fileBase64}`;
-
-  const response = await fetch(state.sharePointFlowUrl, {
+  const fileBytes = window.XLSX.write(workbook, { bookType: "xlsx", type: "array" });
+  const response = await window.MASOL_BOMBAS.pedir(state.sharePointFlowUrl, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      fileName,
-      fileContentBase64: fileBase64,
-      fileContentDataUri,
-      updatedAt: new Date().toISOString(),
-      source: "App mantenimiento preventivo de bombas",
-    }),
+    body: new Blob([fileBytes], { type: "application/octet-stream" }),
   });
 
   if (!response.ok) {
-    const errorDetail = await response.text().catch(() => "");
-    const readableDetail = errorDetail ? ` Detalle: ${errorDetail.slice(0, 240)}` : "";
-    throw new Error(`Power Automate no pudo actualizar SharePoint. Codigo ${response.status}.${readableDetail}`);
+    throw new Error(`No se pudo actualizar el Excel en SharePoint. ${await window.MASOL_BOMBAS.motivo(response)}`);
   }
 
   state.importMessage += " Excel maestro enviado a SharePoint mediante Power Automate.";
@@ -2518,15 +2472,15 @@ async function syncSharedData() {
   if (!state.configSaveFlowUrl) return false;
 
   try {
-    const response = await fetch(state.configSaveFlowUrl, {
+    const response = await window.MASOL_BOMBAS.pedir(state.configSaveFlowUrl, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
       body: JSON.stringify(sharedDataPayload()),
     });
 
-    if (!response.ok) throw new Error(`Codigo ${response.status}`);
+    if (!response.ok) throw new Error(await window.MASOL_BOMBAS.motivo(response));
     return true;
   } catch (error) {
+    showToast(`Los cambios no se han guardado en SharePoint. ${error.message || ""}`);
     console.warn("No se pudo sincronizar la configuracion compartida.", error);
     return false;
   }
@@ -2561,13 +2515,9 @@ async function loadSharedDataFromSharePoint({ manual = false } = {}) {
   if (!state.configLoadFlowUrl) return false;
 
   try {
-    const response = await fetch(state.configLoadFlowUrl, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ source: "App mantenimiento preventivo de bombas" }),
-    });
+    const response = await window.MASOL_BOMBAS.pedir(state.configLoadFlowUrl);
 
-    if (!response.ok) throw new Error(`Codigo ${response.status}`);
+    if (!response.ok) throw new Error(await window.MASOL_BOMBAS.motivo(response));
 
     const responseText = await response.text();
     const sharedData = parseSharedDataPayload(responseText);

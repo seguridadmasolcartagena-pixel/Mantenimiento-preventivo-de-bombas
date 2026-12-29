@@ -43,9 +43,7 @@ La prediccion:
 - informa numero de muestras, periodo, pendiente, R cuadrado y confianza
 - avisa cuando hay frecuencias de variador mezcladas
 
-La URL del flujo se guarda solo en el navegador desde `Configurar`. La clave de OpenAI no se introduce en la aplicacion. Consulta `CHATBOT_POWER_AUTOMATE.md` para crear el flujo.
-
-El cliente espera hasta 125 segundos una respuesta directa. Si Power Automate devuelve `202 Accepted` y una cabecera `Location`, el chatbot consulta automaticamente el estado durante un maximo de cinco minutos. Tambien conserva el `conversationId` devuelto por el flujo y muestra de forma segura el detalle de los errores HTTP.
+La clave de OpenAI esta en una conexion protegida de Power Automate y la direccion del flujo, en el servidor. Ninguna de las dos aparece en la aplicacion.
 
 Pruebas del motor predictivo:
 
@@ -89,34 +87,23 @@ Si al importar no aparecen bombas, revisa:
 - Que dentro de ese grupo exista la columna `RMS(mm/s)`.
 - Que la app tenga conexion para cargar la libreria Excel si se abre como HTML local.
 
-## Actualizacion en SharePoint con Power Automate
+## Acceso y servidor
 
-La app puede enviar el Excel maestro acumulado a un flujo de Power Automate en lugar de descargarlo automaticamente.
+La aplicacion se abre con el enlace o QR del Centro de Herramientas, que lleva la clave de acceso (`#acceso=...`). La clave se guarda en el equipo y desaparece de la barra de direcciones. No hay usuario ni contrasena.
 
-En la app, usa `Configurar SharePoint` y pega la URL del disparador HTTP del flujo.
+Todas las peticiones pasan por el servidor `masol-bombas` (Cloudflare Worker), que comprueba la clave, valida los datos y llama a Power Automate. Las direcciones de los flujos y las claves estan en los secretos del servidor: **nunca deben escribirse en este repositorio**.
 
-El flujo debe recibir un JSON con:
+- `GET /memoria`: carga los datos compartidos.
+- `POST /memoria`: guarda los datos. Rechaza envios vacios o que pierdan de golpe mas del 30 % del tamano.
+- `POST /historico`: actualiza `Historico_Bombas_Fluke.xlsx`.
+- `POST /documento`: guarda documentacion (PDF, docx, xlsx, pptx, txt, csv o imagen; 20 MB como maximo).
+- `POST /consulta`: asistente predictivo, con limite de consultas.
 
-- `fileName`
-- `fileContentBase64`
-- `updatedAt`
-- `source`
-
-En Power Automate, el contenido del archivo se guarda en SharePoint usando:
-
-```text
-base64ToBinary(triggerBody()?['fileContentBase64'])
-```
-
-El archivo recomendado es:
-
-```text
-Historico_Bombas_Fluke.xlsx
-```
+Los flujos solo aceptan peticiones con la clave interna del servidor.
 
 ## Memoria compartida de la app
 
-La app guarda y carga su memoria compartida automaticamente desde SharePoint mediante dos flujos HTTP configurados en el codigo:
+La app guarda y carga su memoria compartida automaticamente desde SharePoint a traves del servidor:
 
 - El flujo para guardar recibe el JSON completo de memoria y actualiza `memoria_bombas.json`.
 - El flujo para cargar devuelve el contenido de `memoria_bombas.json` a la app al abrirla.
@@ -132,11 +119,9 @@ Cuando se resetea una bomba, se limpian sus medidas activas en pantalla para ini
 
 El reseteo actualiza primero la memoria local y la pantalla. La sincronizacion con SharePoint se realiza despues, de modo que una respuesta lenta del flujo no impide limpiar las medidas visibles.
 
-Para recuperar datos desde SharePoint, usa el boton `Cargar memoria`. Si Power Automate no devuelve bien el JSON, descarga `memoria_bombas.json` desde SharePoint y usa `Configurar SharePoint > Importar memoria JSON`.
+Para recuperar datos desde SharePoint, usa el boton `Cargar memoria`. Si Power Automate no devuelve bien el JSON, descarga `memoria_bombas.json` desde SharePoint.
 
 Al abrir o recargar la aplicacion, se compara `updatedAt` de SharePoint con la fecha de la memoria local. La version mas reciente prevalece; la carga manual desde SharePoint sigue reemplazando la memoria local cuando el usuario la solicita expresamente.
-
-Al guardar la configuracion de SharePoint, la app ya no envia automaticamente la memoria local. Esto evita sobrescribir SharePoint con una pantalla vacia por error.
 
 - `bomba`, `codigo`, `codigo bomba`, `equipo`, `asset`, `machine`, `maquina`
 - `fecha`, `date`, `datetime`, `fecha medida`, `measurement date`
