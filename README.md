@@ -18,7 +18,7 @@ Aplicacion web estatica para consultar el historial de vibraciones e incidencias
 - Eliminacion de bombas con confirmacion previa.
 - Reseteo de las medidas activas de una bomba con confirmacion previa, conservando el historico maestro.
 - Potencia nominal en kW por bomba y recomendacion automatica de umbrales de Aviso y Alarma, siempre editables manualmente.
-- Asistente predictivo conectado mediante Power Automate, con analisis local de tendencias del historico importado.
+- Enlace al agente Analista de Vibraciones de Microsoft Copilot.
 
 ## Umbrales de referencia de planta
 
@@ -30,22 +30,11 @@ Las bombas nuevas y las que no tengan limites configurados reciben automaticamen
 
 Los valores no sustituyen los limites del fabricante, la evaluacion del montaje, la tendencia historica ni los procedimientos de mantenimiento y seguridad de la planta.
 
-## Asistente predictivo
+## Analisis con IA
 
-El boton `IA` abre un chat que consulta el estado actual de la aplicacion y los historicos importados. La aplicacion calcula primero las tendencias por bomba y punto de medida; el modelo recibe resultados estructurados y los explica, pero no calcula la regresion por su cuenta.
+El boton `IA` enlaza con el agente "Analista de Vibraciones" de Microsoft Copilot, la unica IA autorizada para datos de la empresa. Cada persona entra con su cuenta de Masol y adjunta `Historico_Bombas_Fluke.xlsx`. La aplicacion no envia datos a ninguna IA.
 
-La prediccion:
-
-- agrega por dia usando la mediana para evitar que varias lecturas seguidas dominen la tendencia
-- requiere al menos cuatro dias de datos distribuidos en siete dias o mas
-- utiliza hasta doce observaciones diarias recientes
-- proyecta el valor a 30 dias y posibles cruces de umbral hasta un maximo de 90 dias
-- informa numero de muestras, periodo, pendiente, R cuadrado y confianza
-- avisa cuando hay frecuencias de variador mezcladas
-
-La clave de OpenAI esta en una conexion protegida de Power Automate y la direccion del flujo, en el servidor. Ninguna de las dos aparece en la aplicacion.
-
-Pruebas del motor predictivo:
+Pruebas del motor de tendencias:
 
 ```bash
 node predictive-engine.test.mjs
@@ -97,7 +86,6 @@ Todas las peticiones pasan por el servidor `masol-bombas` (Cloudflare Worker), q
 - `POST /memoria`: guarda los datos. Rechaza envios vacios o que pierdan de golpe mas del 30 % del tamano.
 - `POST /historico`: actualiza `Historico_Bombas_Fluke.xlsx`.
 - `POST /documento`: guarda documentacion (PDF, docx, xlsx, pptx, txt, csv o imagen; 20 MB como maximo).
-- `POST /consulta`: asistente predictivo, con limite de consultas.
 
 Los flujos solo aceptan peticiones con la clave interna del servidor.
 
